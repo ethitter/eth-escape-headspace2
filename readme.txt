@@ -3,8 +3,8 @@ Contributors: ethitter
 Donate link: https://ethitter.com/donate/
 Tags: seo, meta tags
 Requires at least: 4.4
-Tested up to: 6.9
-Stable tag: 0.2.2
+Tested up to: 7.2
+Stable tag: 0.3.0
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -50,6 +50,12 @@ Mostly, I either didn't have time or didn't have a good example of how a particu
 
 == Changelog ==
 
+= 0.3.0 =
+* In WordPress 5.7 and later, add robots directives to WordPress' own robots meta tag rather than outputting a second tag.
+* Only apply custom titles and raw footer content when viewing the post they belong to.
+* Ignore unexpected, non-text values rather than triggering PHP warnings.
+* Load translations on the `init` hook.
+
 = 0.2.2 =
 * Fix translation support.
 
@@ -64,6 +70,9 @@ Mostly, I either didn't have time or didn't have a good example of how a particu
 
 
 == Upgrade Notice ==
+
+= 0.3.0 =
+Robots directives now appear in WordPress' own robots meta tag, and custom titles and footer content no longer appear on archive pages.
 
 = 0.2.2 =
 Fixes translation support.

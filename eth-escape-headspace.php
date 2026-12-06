@@ -4,7 +4,7 @@
  * Plugin URI: https://ethitter.com/plugins/
  * Description: Output existing HeadSpace2 data without the original plugin. Allows HeadSpace2 (no longer maintained) to be deactivated without impactacting legacy content.
  * Author: Erick Hitter
- * Version: 0.2.2
+ * Version: 0.3.0
  * Author URI: https://ethitter.com/
  * Text Domain: eth-escape-headspace2
  * Domain Path: /languages/
@@ -47,28 +47,7 @@ class ETH_Escape_HeadSpace2 {
 	}
 
 	/**
-	 * Headspace's string keys.
-	 *
-	 * @var array
-	 */
-	private $hs_string_keys = array(
-		'_headspace_description',
-		'_headspace_metakey',
-		'_headspace_raw',
-	);
-
-	/**
-	 * Headspace's array keys.
-	 *
-	 * @var array
-	 */
-	private $hs_array_keys = array(
-		'_headspace_scripts',
-		'_headspace_stylesheets',
-	);
-
-	/**
-	 * Headspace's robots.txt keys.
+	 * Headspace's robots keys.
 	 *
 	 * @var array
 	 */
@@ -107,10 +86,13 @@ class ETH_Escape_HeadSpace2 {
 			return;
 		}
 
-		add_action( 'plugins_loaded', array( $this, 'load_textdomain' ) );
+		add_action( 'init', array( $this, 'load_textdomain' ) );
 
 		add_filter( 'pre_get_document_title', array( $this, 'filter_pre_get_document_title' ) );
 		add_filter( 'wp_title', array( $this, 'filter_wp_title' ), 10, 3 );
+
+		// Used by WP 5.7+, which renders its own robots meta tag.
+		add_filter( 'wp_robots', array( $this, 'filter_wp_robots' ) );
 
 		add_action( 'wp_head', array( $this, 'action_wp_head' ) );
 		add_action( 'wp_footer', array( $this, 'action_wp_footer' ) );
@@ -130,19 +112,97 @@ class ETH_Escape_HeadSpace2 {
 	}
 
 	/**
+	 * Retrieve a HeadSpace value that is stored once per post.
+	 *
+	 * HeadSpace stored these as strings, so anything else is ignored rather
+	 * than risking an invalid string conversion.
+	 *
+	 * @param string $hs_key Meta key.
+	 * @return string Empty string when there is no usable value.
+	 */
+	private function get_string_meta( $hs_key ) {
+		$value = get_post_meta( get_queried_object_id(), $hs_key, true );
+
+		if ( empty( $value ) || ! is_scalar( $value ) ) {
+			return '';
+		}
+
+		return (string) $value;
+	}
+
+	/**
+	 * Retrieve a HeadSpace value that can be stored multiple times per post.
+	 *
+	 * @param string $hs_key Meta key.
+	 * @return string[]
+	 */
+	private function get_array_meta( $hs_key ) {
+		$values = get_post_meta( get_queried_object_id(), $hs_key, false );
+
+		if ( ! is_array( $values ) ) {
+			return array();
+		}
+
+		$strings = array();
+
+		foreach ( $values as $value ) {
+			if ( ! empty( $value ) && is_scalar( $value ) ) {
+				$strings[] = (string) $value;
+			}
+		}
+
+		return $strings;
+	}
+
+	/**
+	 * Build list of robots directives set for the current post.
+	 *
+	 * @return string[]
+	 */
+	private function get_robots_directives() {
+		$robots = array();
+
+		if ( ! is_singular() ) {
+			return $robots;
+		}
+
+		foreach ( $this->hs_robots_keys as $hs_robot_key ) {
+			$value = get_post_meta( get_queried_object_id(), $hs_robot_key, true );
+
+			if ( ! empty( $value ) ) {
+				$robots[] = str_replace( '_headspace_', '', $hs_robot_key );
+			}
+		}
+
+		return $robots;
+	}
+
+	/**
+	 * Check if WordPress will render the robots meta tag.
+	 *
+	 * @return bool
+	 */
+	private function core_renders_robots() {
+		return function_exists( 'wp_robots' ) && false !== has_action( 'wp_head', 'wp_robots' );
+	}
+
+	/**
 	 * Filter page titles in WP 4.1+ themes add_theme_support( 'title-tag' ).
 	 *
 	 * @param string $title Page title.
 	 * @return string
 	 */
 	public function filter_pre_get_document_title( $title ) {
-		$_title = get_post_meta( get_the_ID(), '_headspace_page_title', true );
-
-		if ( ! empty( $_title ) ) {
-			$title = esc_html( $_title );
+		// Applies only to individual post objects.
+		if ( ! is_singular() ) {
+			return $title;
 		}
 
-		unset( $_title );
+		$_title = $this->get_string_meta( '_headspace_page_title' );
+
+		if ( '' !== $_title ) {
+			$title = esc_html( $_title );
+		}
 
 		return $title;
 	}
@@ -156,9 +216,14 @@ class ETH_Escape_HeadSpace2 {
 	 * @return string
 	 */
 	public function filter_wp_title( $title, $sep, $loc ) {
-		$_title = get_post_meta( get_the_ID(), '_headspace_page_title', true );
+		// Applies only to individual post objects.
+		if ( ! is_singular() ) {
+			return $title;
+		}
 
-		if ( ! empty( $_title ) ) {
+		$_title = $this->get_string_meta( '_headspace_page_title' );
+
+		if ( '' !== $_title ) {
 			$_title = esc_html( $_title );
 
 			if ( 'right' === $loc ) {
@@ -168,9 +233,36 @@ class ETH_Escape_HeadSpace2 {
 			}
 		}
 
-		unset( $_title );
-
 		return $title;
+	}
+
+	/**
+	 * Add robots directives to the meta tag rendered by WP 5.7+.
+	 *
+	 * @param array $robots Associative array of robots directives.
+	 * @return array
+	 */
+	public function filter_wp_robots( $robots ) {
+		if ( ! is_array( $robots ) ) {
+			return $robots;
+		}
+
+		$directives = $this->get_robots_directives();
+
+		if ( empty( $directives ) ) {
+			return $robots;
+		}
+
+		foreach ( $directives as $directive ) {
+			$robots[ $directive ] = true;
+		}
+
+		// Retain HeadSpace's behaviour unless it would contradict another directive.
+		if ( array( 'noindex' ) === $directives && empty( $robots['nofollow'] ) ) {
+			$robots['follow'] = true;
+		}
+
+		return $robots;
 	}
 
 	/**
@@ -182,82 +274,45 @@ class ETH_Escape_HeadSpace2 {
 			return;
 		}
 
-		// Check for HS data.
-		$hs_data = array();
-
-		// Keys that only exist once per post.
-		foreach ( array_merge( $this->hs_string_keys, $this->hs_robots_keys ) as $hs_key ) {
-			$value = get_post_meta( get_the_ID(), $hs_key, true );
-
-			if ( ! empty( $value ) ) {
-				$hs_data[ $hs_key ] = $value;
-			}
-		}
-
-		// Keys that can exist multiple times per post.
-		foreach ( $this->hs_array_keys as $hs_key ) {
-			$values = get_post_meta( get_the_ID(), $hs_key, false );
-
-			if ( ! empty( $values ) ) {
-				$hs_data[ $hs_key ] = $values;
-			}
-		}
-
-		// Bail if no HS data exists for this post.
-		if ( empty( $hs_data ) ) {
-			return;
-		}
-
-		// Handle basic, string-containing keys.
 		$output = array();
 
-		foreach ( $hs_data as $hs_key => $hs_value ) {
-			switch ( $hs_key ) {
-				case '_headspace_description':
-				case '_headspace_metakey':
-					$output[] = '<meta name="' . esc_attr( $this->hs_keys_to_meta_names[ $hs_key ] ) . '" content="' . esc_attr( $hs_value ) . '" />';
-					break;
+		// Handle basic, string-containing keys.
+		foreach ( $this->hs_keys_to_meta_names as $hs_key => $meta_name ) {
+			$value = $this->get_string_meta( $hs_key );
 
-				case '_headspace_scripts':
-					foreach ( $hs_value as $_source ) {
-						$output[] = '<script type="text/javascript" src="' . esc_url( $_source ) . '"></script>';
-					}
-					break;
-
-				case '_headspace_stylesheets':
-					foreach ( $hs_value as $_source ) {
-						$output[] = '<link rel="stylesheet" href="' . esc_url( $_source ) . '" type="text/css" />';
-					}
-					break;
-
-				default:
-					continue 2;
-					break;
+			if ( '' !== $value ) {
+				$output[] = '<meta name="' . esc_attr( $meta_name ) . '" content="' . esc_attr( $value ) . '" />';
 			}
 		}
 
-		// Handle robots key, which is build from several meta keys.
-		$robots = array();
-
-		foreach ( $this->hs_robots_keys as $hs_robot_key ) {
-			if ( isset( $hs_data[ $hs_robot_key ] ) ) {
-				$robots[] = str_replace( '_headspace_', '', $hs_robot_key );
-			}
+		foreach ( $this->get_array_meta( '_headspace_scripts' ) as $_source ) {
+			$output[] = '<script type="text/javascript" src="' . esc_url( $_source ) . '"></script>';
 		}
 
-		if ( ! empty( $robots ) ) {
-			if ( 1 === count( $robots ) && in_array( 'noindex', $robots ) ) {
-				$robots[] = 'follow';
+		foreach ( $this->get_array_meta( '_headspace_stylesheets' ) as $_source ) {
+			$output[] = '<link rel="stylesheet" href="' . esc_url( $_source ) . '" type="text/css" />';
+		}
+
+		// Handle robots key, which is built from several meta keys. WP 5.7+ renders these via the `wp_robots` filter.
+		if ( ! $this->core_renders_robots() ) {
+			$robots = $this->get_robots_directives();
+
+			if ( ! empty( $robots ) ) {
+				if ( array( 'noindex' ) === $robots ) {
+					$robots[] = 'follow';
+				}
+
+				$robots = implode( ',', $robots );
+
+				$output[] = '<meta name="robots" content="' . esc_attr( $robots ) . '" />' . "\n";
 			}
-
-			$robots = implode( ',', $robots );
-
-			$output[] = '<meta name="robots" content="' . esc_attr( $robots ) . '" />' . "\n";
 		}
 
 		// Raw output should follow all other output.
-		if ( ! empty( $hs_data['_headspace_raw'] ) ) {
-			$output[] = $hs_data['_headspace_raw'];
+		$raw = $this->get_string_meta( '_headspace_raw' );
+
+		if ( '' !== $raw ) {
+			$output[] = $raw;
 		}
 
 		// Output whatever we've built.
@@ -271,9 +326,14 @@ class ETH_Escape_HeadSpace2 {
 	 * Add custom footer content
 	 */
 	public function action_wp_footer() {
-		$output = get_post_meta( get_the_ID(), '_headspace_raw_footer', true );
+		// Applies only to individual post objects.
+		if ( ! is_singular() ) {
+			return;
+		}
 
-		if ( ! empty( $output ) ) {
+		$output = $this->get_string_meta( '_headspace_raw_footer' );
+
+		if ( '' !== $output ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			echo $output . "\n";
 		}
