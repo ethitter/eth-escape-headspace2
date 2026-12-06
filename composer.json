@@ -3,8 +3,8 @@
   "description" : "Output existing HeadSpace2 data without the original plugin. Deactivate HeadSpace2 (no longer maintained) without impactacting legacy content.",
   "homepage"    : "https://ethitter.com/",
   "type"        : "wordpress-plugin",
-  "keywords"    : [ "seo", "met tags" ],
-  "license"     : "GPL-2.0+",
+  "keywords"    : [ "seo", "meta tags" ],
+  "license"     : "GPL-2.0-or-later",
   "authors"     : [
     {
       "name"     : "Erick Hitter",
@@ -14,5 +14,22 @@
   ],
   "require" : {
     "php" : ">=7.2.0"
+  },
+  "require-dev" : {
+    "automattic/vipwpcs"                            : "^3.0",
+    "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+    "phpcompatibility/phpcompatibility-wp"          : "^2.1",
+    "phpunit/phpunit"                               : "^8.5 || ^9.6",
+    "wp-coding-standards/wpcs"                      : "^3.0",
+    "yoast/phpunit-polyfills"                       : "^1.1 || ^2.0 || ^3.0 || ^4.0"
+  },
+  "config" : {
+    "allow-plugins" : {
+      "dealerdirect/phpcodesniffer-composer-installer" : true
+    }
+  },
+  "scripts" : {
+    "lint" : "phpcs",
+    "test" : "phpunit"
   }
 }
