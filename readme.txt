@@ -51,7 +51,6 @@ Mostly, I either didn't have time or didn't have a good example of how a particu
 == Changelog ==
 
 = 0.3.0 =
-* Tested with PHP 8.6 and WordPress 7.2.
 * In WordPress 5.7 and later, add robots directives to WordPress' own robots meta tag rather than outputting a second tag.
 * Only apply custom titles and raw footer content when viewing the post they belong to.
 * Ignore unexpected, non-text values rather than triggering PHP warnings.
@@ -73,7 +72,7 @@ Mostly, I either didn't have time or didn't have a good example of how a particu
 == Upgrade Notice ==
 
 = 0.3.0 =
-Compatible with PHP 8.6 and WordPress 7.2. Robots directives now appear in WordPress' own robots meta tag, and custom titles and footer content no longer appear on archive pages.
+Robots directives now appear in WordPress' own robots meta tag, and custom titles and footer content no longer appear on archive pages.
 
 = 0.2.2 =
 Fixes translation support.
